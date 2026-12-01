@@ -150,7 +150,9 @@ describe("the FR-82 row after fix round 1", () => {
       "a flow of screens of one product runs the same way; this is the orchestrator's detail",
     );
   });
+});
 
+describe("the FR-82 row on the stop rules (crit-0w0)", () => {
   it("records that the loop stops only by its stop rules (crit-0w0)", () => {
     const row = prdRow("FR-82");
     expect(row).toContain("crit-0w0");

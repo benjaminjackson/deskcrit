@@ -5,7 +5,7 @@ description: Use after you change UI code (HTML, CSS, components) and want to ch
 
 # The fix loop
 
-The design-critic skill judges a picture of a design and writes a work order: the findings, ranked, each with where it is, what the viewer meets, the target, and the check that closes it. This skill tells you how to fix from that work order, how to check each fix, and when to stop. The critics decide every finding, rank, and status. You do not judge them again. Only a stop rule ends the loop: "When to stop", or for a set the one in "A deck or a flow", or a script or critic that cannot run. Never stop on your own prediction that later rounds would close nothing; the rule that two rounds in a row close nothing decides that. The rules are FR-82 in `docs/PRD.md` of the deskcrit repository.
+The design-critic skill judges a picture of a design and writes a work order: the findings, ranked, each with where it is, what the viewer meets, the target, and the check that closes it. This skill tells you how to fix from that work order, how to check each fix, and when to stop. The critics decide every finding, rank, and status. You do not judge them again. Only a stop rule ends the loop: "When to stop", or for a set the one in "A deck or a flow", a script or critic that cannot run, or the person asking you to stop. Never stop on your own prediction that later rounds would close nothing; the rule that two rounds in a row close nothing decides that. The rules are FR-82 in `docs/PRD.md` of the deskcrit repository.
 
 In the steps below, `<design-critic folder>` is the `design-critic` folder next to this skill's folder, and `<loop folder>` is a new folder in the system temp folder that holds one folder per round.
 
@@ -88,7 +88,7 @@ This section replaces "Capture", "Round 1: the crit", "Each round after that", a
 - No slide has a ranked finding or a smaller thing left, counted as "No finding is left" in "When to stop" counts them, in its last recheck or, for a slide with no recheck this round, its last work order; and the set critic's last line is `Breaks: none`, or names only thin-screen breaks that "When a finding requests a fact" sets aside. The set critic's own "Smaller things" do not count, and you do not fix them.
 - Two rounds in a row close nothing: no recheck marks a finding closed (settled and "closed, new problem" count as closed), and the set critic marks no break of the last set work order closed.
 
-A slide finding that only the whole set can show closed, such as one color on every slide, stays open until a recheck marks it closed; the second rule ends the loop on it.
+A slide finding that only the whole set can show closed, such as one color on every slide, stays open until a recheck marks it closed; the second rule ends the loop on it. While it waits, do not change its element again when the set critic's crit says the target already holds across the set. At the stop, name it with the set critic's line, such as: open: one accent color on every slide; the set critic says every slide already has it.
 
 At the stop, tell the person what "When to stop" lists, for each slide under its file name, plus the set critic's last line, the breaks still open, the slide findings that "Deck pattern wins" overrode, the choices nobody answered, each with the option the loop took, and any change to the shared pattern you propose. "When to stop" also says that they can ask for a before/after page.
 
