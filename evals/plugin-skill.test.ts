@@ -360,10 +360,13 @@ describe("the crit-loop skill commands", () => {
     expect(scriptNames).toContain("measure.mjs");
   });
 
-  it("makes the deck capture paths absolute", () => {
+  it("makes the deck capture paths absolute and names the recovery for a stale capture", () => {
     // The deck capture paragraph is prose, not a node command line, so the test above misses it (crit-whs).
     expect(SKILL_TEXT).toContain(
       "`<deck file>` the absolute path of the deck file or its URL, and `<round folder>` the absolute path of the round folder",
+    );
+    expect(SKILL_TEXT).toContain(
+      "rename the folder to `round-<n>-stale` and capture `round-<n>` again; only the new capture goes to the critic or the recheck.",
     );
   });
 
