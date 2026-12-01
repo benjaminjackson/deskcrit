@@ -416,6 +416,10 @@ describe("before-after.mjs --before and --after", () => {
     const html = readFileSync(join(out, "index.html"), "utf8");
     expect(html).not.toContain("</script><b>");
     expect(readPageData(out).title).toBe(title);
+    // The Artifact tool names a published page by its <title> element.
+    expect(html).toContain(
+      "<title>&lt;/script&gt;&lt;b&gt;$&amp; title</title>",
+    );
   });
 });
 
