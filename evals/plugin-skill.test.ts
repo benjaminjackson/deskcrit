@@ -360,6 +360,22 @@ describe("the crit-loop skill commands", () => {
     expect(scriptNames).toContain("measure.mjs");
   });
 
+  it("gives the measure script the page and --out as absolute paths", () => {
+    // The working folder of one Bash call does not carry over to the next, so a relative --out once
+    // made round 2 write over round 1 (crit-whs).
+    const measureLines = nodeLines.filter((commandLine) =>
+      commandLine.includes("/measure.mjs "),
+    );
+    expect(measureLines.length).toBeGreaterThan(0);
+    for (const commandLine of measureLines) {
+      const words = splitWords(commandLine);
+      const pageWord = words[2] ?? "";
+      const outWord = words[words.indexOf("--out") + 1] ?? "";
+      expect(pageWord).toMatch(/^<absolute path/);
+      expect(outWord).toMatch(/^<absolute path/);
+    }
+  });
+
   for (const commandLine of nodeLines) {
     it(`passes the command-line check: ${commandLine}`, () => {
       const run = runNodeWithMissingInputs(commandLine);
