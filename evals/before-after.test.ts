@@ -3,7 +3,9 @@
 // process on the fixture folders in evals/before-after/: a single page at two viewports, a deck
 // with a cut and a new slide, and two folders of images. Each fixture outcome.json is validated
 // against schemas/loop-outcome.schema.json, and each file in evals/before-after/bad-outcomes/
-// breaks one rule, so both the schema and the script must refuse it. The fixture facts.json files
+// breaks one rule, so both the schema and the script must refuse it. Each file in
+// evals/before-after/script-only-refusals/ breaks a rule that only the script holds, so the schema
+// accepts it and the script refuses it (crit-7yt). The fixture facts.json files
 // hold only the viewport names and screenshots, the only fields the script reads.
 
 import { spawnSync } from "node:child_process";
@@ -178,6 +180,73 @@ describe("the fixture outcomes", () => {
     expect(runScript(["--loop", loop, "--out", out]).status).toBe(0);
     expect(readPageData(out).subtitle).toContain("could not run");
   });
+
+  it("accepts no_finding_left when the findings left are skipped or settled", () => {
+    const loop = copyFixture("single-page");
+    const outcome = JSON.parse(
+      readFileSync(join(loop, "outcome.json"), "utf8"),
+    );
+    outcome.stop_rule = "no_finding_left";
+    outcome.findings = outcome.findings.filter(
+      (finding: { status: string }) => finding.status !== "open",
+    );
+    expect(validateOutcome(outcome)).toBe(true);
+    writeFileSync(join(loop, "outcome.json"), JSON.stringify(outcome));
+    const out = join(newFolder(), "out");
+    expect(runScript(["--loop", loop, "--out", out]).status).toBe(0);
+    expect(readPageData(out).subtitle).toContain("no finding was left");
+  });
+});
+
+// The schema cannot hold the rule that no finding is open or worse when stop_rule is
+// no_finding_left without narrowing the slow layer (AC-2), so only the script refuses these files,
+// and the schema accepting them records that (crit-7yt).
+describe("the outcomes that only the script refuses", () => {
+  const folder = join(FIXTURES, "script-only-refusals");
+  const variants: [
+    string,
+    string,
+    (outcome: { findings: { status: string }[] }) => void,
+  ][] = [
+    ["open-with-no-finding-left.json", "findings[1] is open", () => {}],
+    [
+      "open-with-no-finding-left.json",
+      "findings[1] is worse",
+      (outcome) => {
+        const finding = outcome.findings[1];
+        if (finding !== undefined) finding.status = "worse";
+      },
+    ],
+  ];
+  it("has a test for every file", () => {
+    expect(readdirSync(folder).sort()).toEqual([
+      "open-with-no-finding-left.json",
+    ]);
+  });
+  for (const [fileName, expected, change] of variants) {
+    it(`the schema accepts and the script refuses ${fileName}: ${expected}`, () => {
+      const outcome = JSON.parse(readFileSync(join(folder, fileName), "utf8"));
+      change(outcome);
+      expect(
+        validateOutcome(outcome),
+        JSON.stringify(validateOutcome.errors),
+      ).toBe(true);
+      const loop = copyFixture("single-page");
+      writeFileSync(join(loop, "outcome.json"), JSON.stringify(outcome));
+      const result = runScript([
+        "--loop",
+        loop,
+        "--out",
+        join(newFolder(), "out"),
+      ]);
+      expect(result.status).toBe(2);
+      expect(result.lines).toHaveLength(1);
+      expect(result.lines[0]).toContain(expected);
+      expect(result.lines[0]).toContain(
+        "so stop_rule cannot be no_finding_left",
+      );
+    });
+  }
 });
 
 describe("before-after.mjs --loop on a single page", () => {

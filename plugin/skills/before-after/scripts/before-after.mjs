@@ -178,7 +178,9 @@ function isSlideNumber(value) {
 
 /**
  * Checks outcome.json against the rules of schemas/loop-outcome.schema.json, by hand, because the
- * plugin has no install step and so no schema library. It throws a PageRefusal that names the
+ * plugin has no install step and so no schema library. It also refuses a stop_rule of
+ * no_finding_left while a finding is open or worse, a rule the schema does not hold, so the page
+ * never states a stop rule that did not fire (FR-89). It throws a PageRefusal that names the
  * first problem.
  *
  * @param {unknown} outcome
@@ -311,6 +313,15 @@ export function checkOutcome(outcome) {
       refuse(`${where}.change must be a text or null`);
     }
   });
+  if (outcome.stop_rule === "no_finding_left") {
+    outcome.findings.forEach((finding, index) => {
+      if (finding.status === "open" || finding.status === "worse") {
+        refuse(
+          `findings[${index}] is ${finding.status}, so stop_rule cannot be no_finding_left`,
+        );
+      }
+    });
+  }
 }
 
 /** Returns true when the path is a folder. */
