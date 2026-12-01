@@ -797,3 +797,18 @@ describe("crit-loop writes outcome.json at the stop (FR-82)", () => {
     expect(deckStop).toContain("before/after page");
   });
 });
+
+describe("the crit-loop stops only by its stop rules (crit-0w0, FR-82)", () => {
+  it("states once that the loop never stops on its own prediction", () => {
+    const rule =
+      "Never stop on your own prediction that later rounds would close nothing";
+    expect(SKILL_TEXT.split(rule)).toHaveLength(2);
+  });
+
+  it("leaves a slide finding that only the set can show closed to the second rule", () => {
+    const deckStop = sliceBetween(SKILL_TEXT, "**When to stop.**", "\n## ");
+    expect(deckStop).toContain(
+      "stays open until a recheck marks it closed; the second rule ends the loop on it",
+    );
+  });
+});

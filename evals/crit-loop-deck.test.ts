@@ -150,6 +150,15 @@ describe("the FR-82 row after fix round 1", () => {
       "a flow of screens of one product runs the same way; this is the orchestrator's detail",
     );
   });
+
+  it("records that the loop stops only by its stop rules (crit-0w0)", () => {
+    const row = prdRow("FR-82");
+    expect(row).toContain("crit-0w0");
+    expect(row).toContain(
+      "never on its own prediction that later rounds would close nothing",
+    );
+    expect(row).toContain("it is not closed on the set critic's word");
+  });
 });
 
 /** Returns the text inside each ``` fence of a file: the odd segments of a split on the fence marker. */
