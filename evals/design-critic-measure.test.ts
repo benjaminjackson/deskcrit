@@ -3,6 +3,7 @@ import {
   cpSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
 } from "node:fs";
@@ -799,6 +800,26 @@ describe("runMeasure", () => {
     expect(result.lines).toEqual([
       "cannot measure: the file evals/measure/no-such-page.html does not exist",
     ]);
+  });
+
+  it("refuses an --out folder that already holds facts.json with one line and exit code 2", async () => {
+    // A folder with facts.json holds an earlier capture, such as round 1 of the fix loop, and a
+    // second capture into it would replace that one without a word (crit-whs, FR-79).
+    const outputFolder = mkdtempSync(
+      join(tmpdir(), "measure-earlier-capture-"),
+    );
+    const factsPath = join(outputFolder, "facts.json");
+    writeFileSync(factsPath, "earlier capture\n");
+    const result = await runMeasure(
+      ["evals/measure/known-values.html", "--out", outputFolder],
+      repositoryRoot,
+    );
+    expect(result.exitCode).toBe(EXIT_USAGE);
+    expect(result.lines).toHaveLength(1);
+    expect(result.lines[0]).toMatch(/^refused: /);
+    expect(result.lines[0]).toContain(factsPath);
+    expect(readFileSync(factsPath, "utf8")).toBe("earlier capture\n");
+    expect(readdirSync(outputFolder)).toEqual(["facts.json"]);
   });
 
   it("exits 4 with one line that names the install commands when Playwright is missing", async () => {

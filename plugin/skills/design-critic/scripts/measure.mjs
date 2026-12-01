@@ -33,7 +33,10 @@
 // does it click anything: at most two theme controls per viewport, never a link, a submit button,
 // or a control inside a form, each in a fresh context.
 //
-// Exit codes: 0 when it measured, 2 for a wrong command line, 3 when it cannot measure because the
+// Given --out, it refuses a FOLDER that already holds facts.json, because that folder holds an
+// earlier capture: it exits 2 with one "refused:" line and writes nothing.
+//
+// Exit codes: 0 when it measured, 2 for a wrong command line or a refused FOLDER, 3 when it cannot measure because the
 // page cannot be opened (404, redirect, does not load), 4 when Playwright or its Chromium is missing.
 // On codes 2, 3, and 4 it prints exactly one line. On code 4 the line names the install commands.
 
@@ -2840,7 +2843,8 @@ export function readCommandLine(commandArguments) {
 }
 
 /**
- * Runs the command and returns the lines to print and the exit code. A refusal or any other error
+ * Runs the command and returns the lines to print and the exit code. An --out folder that already
+ * holds facts.json gives one "refused:" line and exit code 2, before anything is written. A refusal of the page or any other error
  * becomes one "cannot measure:" line and exit code 3, or exit code 4 when Playwright or Chromium is missing. It writes nothing to the terminal itself.
  *
  * @param {string[]} commandArguments the arguments after the script path
@@ -2860,6 +2864,15 @@ export async function runMeasure(commandArguments, workingDirectory) {
     let outputFolder;
     if (folderGiven) {
       outputFolder = resolve(workingDirectory, folderArgument);
+      const earlierFacts = join(outputFolder, "facts.json");
+      if (existsSync(earlierFacts)) {
+        return {
+          exitCode: EXIT_USAGE,
+          lines: [
+            `refused: ${earlierFacts} already holds a capture; give --out a new folder`,
+          ],
+        };
+      }
       mkdirSync(outputFolder, { recursive: true });
     } else {
       outputFolder = mkdtempSync(join(tmpdir(), "design-critic-measure-"));
