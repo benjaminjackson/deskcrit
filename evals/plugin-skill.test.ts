@@ -50,12 +50,16 @@ const SKILL_TEXT = readFileSync(
 );
 
 /** The names of the output schemas, which are also the ids that their $ref values use. */
-type SchemaFileName = "work-order.schema.json" | "facts.schema.json";
+type SchemaFileName =
+  | "work-order.schema.json"
+  | "facts.schema.json"
+  | "loop-outcome.schema.json";
 
 /** The schema file names, in the order the field check tries them. */
 const SCHEMA_FILE_NAMES: readonly SchemaFileName[] = [
   "work-order.schema.json",
   "facts.schema.json",
+  "loop-outcome.schema.json",
 ];
 
 /** A JSON Schema node, read as plain data. */
@@ -74,6 +78,7 @@ function readSchema(fileName: SchemaFileName): SchemaNode {
 const SCHEMAS: Record<SchemaFileName, SchemaNode> = {
   "work-order.schema.json": readSchema("work-order.schema.json"),
   "facts.schema.json": readSchema("facts.schema.json"),
+  "loop-outcome.schema.json": readSchema("loop-outcome.schema.json"),
 };
 
 /** Returns the text of every inline code span, without the backticks. */
@@ -157,7 +162,9 @@ function listFieldSpans(text: string): string[] {
   const fields: string[] = [];
   for (const span of listCodeSpans(text)) {
     const looksLikeField = /^[a-z_]+(\.[a-z_]+)*$/.test(span);
-    const looksLikeFileName = /\.(png|jpg|yaml|yml|json|md|mjs)$/.test(span);
+    const looksLikeFileName = /\.(png|jpg|yaml|yml|json|md|mjs|html)$/.test(
+      span,
+    );
     if (looksLikeField && !looksLikeFileName) {
       fields.push(span);
     }
@@ -299,14 +306,19 @@ type MissingInputResult = { exitCode: number; output: string };
 const MISSING_INPUT_RESULTS: Record<string, MissingInputResult> = {
   "measure.mjs": { exitCode: 3, output: "does not exist" },
   "entries.mjs": { exitCode: 2, output: "not found:" },
+  "before-after.mjs": { exitCode: 2, output: "does not exist" },
 };
 
 /**
- * Runs one node command line: the design-critic folder is swapped for its place in this
- * repository, and every other placeholder and every .png word for a path under MISSING_FOLDER.
+ * Runs one node command line: the skill folder placeholder (by default <design-critic folder>) is
+ * swapped for its place in this repository, and every other placeholder and every .png word for a path under MISSING_FOLDER.
  * Returns the script's file name, its exit code, and its stdout and stderr together.
  */
-function runNodeWithMissingInputs(commandLine: string): {
+function runNodeWithMissingInputs(
+  commandLine: string,
+  folderPlaceholder: string = DESIGN_CRITIC_PLACEHOLDER,
+  folder: string = DESIGN_CRITIC_FOLDER,
+): {
   scriptName: string;
   exitCode: number | null;
   output: string;
@@ -314,10 +326,8 @@ function runNodeWithMissingInputs(commandLine: string): {
   const words = splitWords(commandLine).slice(1);
   const nodeArguments: string[] = [];
   for (const word of words) {
-    if (word.startsWith(DESIGN_CRITIC_PLACEHOLDER)) {
-      nodeArguments.push(
-        word.replace(DESIGN_CRITIC_PLACEHOLDER, DESIGN_CRITIC_FOLDER),
-      );
+    if (word.startsWith(folderPlaceholder)) {
+      nodeArguments.push(word.replace(folderPlaceholder, folder));
     } else if (word.startsWith("<") || word.endsWith(".png")) {
       // A placeholder becomes a safe file name, so "<round folder>" becomes "round-folder".
       const fileName = word.replace(/[<>]/g, "").replace(/\s+/g, "-");
@@ -709,4 +719,81 @@ describe("fix and stop rules count the smaller things (crit-73l, FR-82)", () => 
       expect(text).not.toContain("top findings");
     });
   }
+});
+
+// The before-after skill (FR-89): its node command lines run like the crit-loop ones, each
+// stopping on its missing input and not on a usage error. Its <skill folder> is its own folder.
+describe("the before-after skill commands (FR-89)", () => {
+  const BEFORE_AFTER_FOLDER = join(
+    REPOSITORY_ROOT,
+    "plugin",
+    "skills",
+    "before-after",
+  );
+  const BEFORE_AFTER_TEXT = readFileSync(
+    join(BEFORE_AFTER_FOLDER, "SKILL.md"),
+    "utf8",
+  );
+  const nodeLines = listCommandLines(BEFORE_AFTER_TEXT, "node");
+
+  it("names the script in both modes", () => {
+    expect(nodeLines.some((line) => line.includes("--loop"))).toBe(true);
+    expect(nodeLines.some((line) => line.includes("--before"))).toBe(true);
+  });
+
+  for (const commandLine of nodeLines) {
+    it(`passes the command-line check: ${commandLine}`, () => {
+      const run = runNodeWithMissingInputs(
+        commandLine,
+        "<skill folder>",
+        BEFORE_AFTER_FOLDER,
+      );
+      const expected = MISSING_INPUT_RESULTS[run.scriptName];
+      expect(
+        expected,
+        `no missing-input result for ${run.scriptName}`,
+      ).toBeDefined();
+      expect(run.exitCode).toBe(expected?.exitCode);
+      expect(run.output).toContain(expected?.output);
+      expect(run.output).not.toContain("usage:");
+    });
+  }
+
+  it("fails the command-line check on a wrong flag, so the check can fail", () => {
+    const run = runNodeWithMissingInputs(
+      "node <skill folder>/scripts/before-after.mjs --lop <loop folder>",
+      "<skill folder>",
+      BEFORE_AFTER_FOLDER,
+    );
+    expect(run.exitCode).toBe(2);
+    expect(run.output).toContain("usage:");
+  });
+
+  it("names only fields that the output schemas have", () => {
+    expect(findUnknownFields(BEFORE_AFTER_TEXT)).toEqual([]);
+  });
+
+  it("never searches for a loop folder", () => {
+    expect(BEFORE_AFTER_TEXT).toContain(
+      "Never search the system temp folder or `.deskcrit/` for a loop folder",
+    );
+  });
+});
+
+// crit-loop writes outcome.json at the stop of a single page and of a deck (FR-82, FR-89), so the
+// before-after skill reads the lists from disk and not from the conversation.
+describe("crit-loop writes outcome.json at the stop (FR-82)", () => {
+  it("names outcome.json in the single-page stop section", () => {
+    const stopRules = sliceBetween(SKILL_TEXT, "## When to stop", "\n## ");
+    expect(stopRules).toContain("write `<loop folder>/outcome.json`");
+    expect(stopRules).toContain("`schemas/loop-outcome.schema.json`");
+    expect(stopRules).toContain("before/after page");
+  });
+
+  it("names outcome.json in the deck stop section", () => {
+    const deckStop = sliceBetween(SKILL_TEXT, "**When to stop.**", "\n## ");
+    expect(deckStop).toContain("write `<loop folder>/outcome.json`");
+    expect(deckStop).toContain("`slides`");
+    expect(deckStop).toContain("before/after page");
+  });
 });

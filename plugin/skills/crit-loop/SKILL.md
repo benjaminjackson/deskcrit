@@ -88,7 +88,9 @@ This section replaces "Capture", "Round 1: the crit", "Each round after that", a
 - No slide has a ranked finding or a smaller thing left, counted as "No finding is left" in "When to stop" counts them, in its last recheck or, for a slide with no recheck this round, its last work order; and the set critic's last line is `Breaks: none`, or names only thin-screen breaks that "When a finding requests a fact" sets aside. The set critic's own "Smaller things" do not count, and you do not fix them.
 - Two rounds in a row close nothing: no recheck marks a finding closed (settled and "closed, new problem" count as closed), and the set critic marks no break of the last set work order closed.
 
-At the stop, tell the person what "When to stop" lists, for each slide under its file name, plus the set critic's last line, the breaks still open, the slide findings that "Deck pattern wins" overrode, the choices nobody answered, each with the option the loop took, and any change to the shared pattern you propose.
+At the stop, tell the person what "When to stop" lists, for each slide under its file name, plus the set critic's last line, the breaks still open, the slide findings that "Deck pattern wins" overrode, the choices nobody answered, each with the option the loop took, and any change to the shared pattern you propose. "When to stop" also says that they can ask for a before/after page.
+
+Before you tell the person, write `<loop folder>/outcome.json` as "When to stop" says, with these additions. Each finding also has `slide`, the number of its slide in the last round, or, for a finding on a slide that a fix cut, `slide_before`, the number of that slide in round 1. A break of the set work order is a finding too, on the slide it names. When a fix cut, added, or moved any slide, also write `slides`: one entry per slide of either round, `{"before": k, "after": m}`, where k is its number in round 1 and m its number in the last round, with null for a cut or a new slide, never both. Write it also when the count stayed the same, such as when a fix cut one slide and added another. Without `slides`, the before-after skill pairs each slide with the slide of the same number, so a missing map pairs the wrong slides.
 
 The rules of "When the person settles a finding" and "Fix the design, not the score" hold for each slide.
 
@@ -137,9 +139,19 @@ When you stop, tell the person:
 - the findings whose requested fact nobody gave, each with the fact it requested,
 - the choices nobody answered, each with the option the loop took ("When a finding offers a choice"),
 - each line of `.deskcrit/brief.md` that the loop overrode for this page: read that file again at the stop, and name, one line each, every line of it whose text the line of `brief.md` for the same label does not contain unchanged,
-- the path of the loop folder.
+- the path of the loop folder,
+- that they can ask for a before/after page of this loop, which the before-after skill builds from the loop folder.
 
-If a script or a critic cannot run, do not retry it in a loop. Tell the person what it printed, and stop.
+Before you tell the person, write `<loop folder>/outcome.json`. It holds what the stop message says, so the before-after skill can read it from disk when the conversation is gone. `schemas/loop-outcome.schema.json` in the deskcrit repository is its schema. Write one JSON object with these fields:
+
+- `version`: 1.
+- `stop_rule`: `"no_finding_left"` or `"nothing_closed_two_rounds"`, the rule that made you stop, or `"stopped_on_error"` when a script or a critic could not run.
+- `last_round`: the number n of the last round folder `round-<n>` that has a capture and a recheck, or 1 when you stopped after round 1.
+- `findings`: one entry per finding of the loop, from every round. Each entry has the finding's work-order `id`, its `title`, its last `status`, and `why`: the finding's `viewer_experience`, in plain words. The `status` is `"closed"`, `"closed_new_problem"`, `"settled"`, `"open"`, `"worse"`, or `"skipped"`. A closed finding, with or without a new problem, also has `change`: one plain sentence that says what the fix changed. A finding closed with a new problem also has `new_problem`: one plain sentence that names the template tell the fix added. A skipped or settled finding also has `skip_reason`, one of `"settled"`, `"fact_not_given"`, `"choice_not_picked"`, `"deck_pattern_wins"`, `"out_of_scope"`, `"opposite_of_higher_finding"`, `"fixed_entry"` (only a change to a Fixed entry would cure it), or `"real_thing_not_given"` (the line that a mock could not be checked against the real thing).
+
+Write only what the rounds recorded. A sentence in `change` or `why` adds no claim that the crits and your fixes do not hold.
+
+If a script or a critic cannot run, do not retry it in a loop. Write `<loop folder>/outcome.json` as above, with `stop_rule` `"stopped_on_error"` and the findings as the last recheck or work order left them. Tell the person what the script or critic printed, and stop.
 
 ## Fix the design, not the score
 

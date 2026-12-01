@@ -1,0 +1,145 @@
+{
+  "title": "deskcrit loop outcome",
+  "description": "The outcome.json file that the crit-loop skill writes into its loop folder when it stops (docs/PRD.md FR-82), and that the before-after skill reads (FR-89). It holds what the stop message says, so a later session can read it from disk after the conversation is gone. Written for JSON Schema draft 2020-12; the $schema keyword is left out by project rule, so a validator must be set to draft 2020-12. Every object rejects unknown fields, because two skills share this file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "stop_rule", "last_round", "findings"],
+  "properties": {
+    "version": { "const": 1 },
+    "stop_rule": {
+      "description": "Which stop rule of the crit-loop skill made it stop: no finding was left, two rounds in a row closed nothing, or a script or a critic could not run.",
+      "enum": [
+        "no_finding_left",
+        "nothing_closed_two_rounds",
+        "stopped_on_error"
+      ]
+    },
+    "last_round": {
+      "description": "The number n of the last round folder round-<n> that has a capture and a recheck. It is 1 when the loop stopped after the first crit, and then there is no after capture.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "slides": {
+      "description": "For a deck in which a fix cut, added, or moved a slide: each slide of round 1 and of the last round, as its slide number before and after. before is null for a new slide, and after is null for a cut slide; never both. Leave it out only when every slide kept its number.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["before", "after"],
+        "properties": {
+          "before": { "type": ["integer", "null"], "minimum": 1 },
+          "after": { "type": ["integer", "null"], "minimum": 1 }
+        },
+        "not": {
+          "properties": {
+            "before": { "type": "null" },
+            "after": { "type": "null" }
+          }
+        }
+      }
+    },
+    "findings": {
+      "description": "One entry per finding of the loop, in the order of the last work order and then the findings that left it earlier.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/finding" }
+    }
+  },
+  "$defs": {
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "status", "why"],
+      "properties": {
+        "id": {
+          "description": "The finding's id in the work order.",
+          "type": "string",
+          "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+        },
+        "slide": {
+          "description": "Decks only: the slide's number in the last round. Leave it out for a finding on a slide that was cut, and give slide_before instead.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "slide_before": {
+          "description": "Decks only: for a finding on a slide that was cut, the slide's number in round 1.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "title": {
+          "description": "The finding in a few words, as the work order names it.",
+          "type": "string",
+          "minLength": 1
+        },
+        "status": {
+          "description": "The last status: closed, closed with a new problem, settled by the person, still open, worse, or skipped by the loop.",
+          "enum": [
+            "closed",
+            "closed_new_problem",
+            "settled",
+            "open",
+            "worse",
+            "skipped"
+          ]
+        },
+        "skip_reason": {
+          "description": "Why the loop left the finding as it is. Required for a skipped or settled finding.",
+          "enum": [
+            "settled",
+            "fact_not_given",
+            "choice_not_picked",
+            "deck_pattern_wins",
+            "out_of_scope",
+            "opposite_of_higher_finding",
+            "fixed_entry",
+            "real_thing_not_given"
+          ]
+        },
+        "new_problem": {
+          "description": "For a finding closed with a new problem: the new problem, in one plain sentence.",
+          "type": "string",
+          "minLength": 1
+        },
+        "change": {
+          "description": "What the fix changed, in one plain sentence. Null when nothing changed.",
+          "type": ["string", "null"],
+          "minLength": 1
+        },
+        "why": {
+          "description": "Why it mattered: the finding's viewer_experience, in plain words.",
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "required": ["status"],
+            "properties": { "status": { "enum": ["skipped", "settled"] } }
+          },
+          "then": { "required": ["skip_reason"] }
+        },
+        {
+          "if": {
+            "required": ["status"],
+            "properties": { "status": { "const": "closed_new_problem" } }
+          },
+          "then": { "required": ["new_problem"] }
+        },
+        {
+          "if": {
+            "required": ["status"],
+            "properties": {
+              "status": { "enum": ["closed", "closed_new_problem"] }
+            }
+          },
+          "then": {
+            "required": ["change"],
+            "properties": { "change": { "type": "string" } }
+          }
+        },
+        { "not": { "required": ["slide", "slide_before"] } }
+      ]
+    }
+  }
+}

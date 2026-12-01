@@ -1,0 +1,520 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Before and After</title>
+<!--
+  The before-after page of deskcrit (FR-89). scripts/before-after.mjs copies this file as it is
+  and puts the page data in place of the placeholder in the script element with the id "data".
+  The page loads nothing from outside and puts every text in place with textContent, so no text
+  of the data can become markup.
+-->
+<style>
+:root {
+  color-scheme: light;
+  --background: #f4f4f5;
+  --panel: #ffffff;
+  --ink: #17171a;
+  --ink-soft: #4a4a52;
+  --ink-faint: #66666e;
+  --rule: rgba(23, 23, 26, 0.14);
+  --accent: #2b59c3;
+  --handle: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --background: #141416;
+    --panel: #1d1d20;
+    --ink: #ececee;
+    --ink-soft: #b4b4bc;
+    --ink-faint: #8e8e96;
+    --rule: rgba(236, 236, 238, 0.16);
+    --accent: #8aa8ff;
+    --handle: #ececee;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #141416;
+  --panel: #1d1d20;
+  --ink: #ececee;
+  --ink-soft: #b4b4bc;
+  --ink-faint: #8e8e96;
+  --rule: rgba(236, 236, 238, 0.16);
+  --accent: #8aa8ff;
+  --handle: #ececee;
+}
+* { box-sizing: border-box; min-width: 0; }
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--ink);
+  font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  overflow-x: clip;
+}
+[hidden] { display: none !important; }
+.band { padding: clamp(24px, 3.5vw, 48px) max(5vw, 16px); }
+.wrap { max-width: 1240px; margin: 0 auto; }
+h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; letter-spacing: -0.01em; font-weight: 600; margin: 0; }
+.head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 16px 40px; }
+.lede { color: var(--ink-soft); max-width: 64ch; margin: 10px 0 0; }
+.stats { display: flex; gap: 28px; }
+.stat b { display: block; font-size: 32px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; }
+.stat span { color: var(--ink-faint); font-size: 14px; }
+.strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin-top: 28px; }
+.thumb { all: unset; cursor: pointer; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--ink-faint); }
+.thumb img { width: 100%; aspect-ratio: 16 / 10; object-fit: cover; object-position: top; border-radius: 4px; border: 2px solid transparent; display: block; background: var(--panel); }
+.thumb.cut img { opacity: 0.45; }
+.thumb[aria-current="true"] { color: var(--ink); }
+.thumb[aria-current="true"] img { border-color: var(--ink); }
+.thumb:focus-visible img { outline: 2px solid var(--accent); outline-offset: 2px; }
+.bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin: 28px 0 12px; }
+.bar h2 { font-size: 22px; font-weight: 600; margin: 0; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px; }
+.group { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; }
+.group button { font: inherit; font-size: 14px; border: 0; background: transparent; color: var(--ink-soft); cursor: pointer; padding: 8px 14px; min-height: 40px; }
+.group button[aria-pressed="true"] { background: var(--ink); color: var(--background); }
+.group button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.frame { position: relative; margin: 0 auto; border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; background: var(--panel); user-select: none; -webkit-user-select: none; touch-action: pan-y; }
+.frame img { display: block; width: 100%; height: auto; pointer-events: none; }
+#wipe-frame { cursor: ew-resize; }
+#wipe-frame.single { cursor: default; }
+.layer { position: absolute; top: 0; left: 0; width: 100%; }
+.cut-line { position: absolute; top: 0; bottom: 0; width: 3px; margin-left: -1.5px; background: var(--handle); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.35); pointer-events: none; }
+.tag { position: absolute; top: 12px; font-size: 13px; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); pointer-events: none; }
+.tag.left { left: 12px; }
+.tag.right { right: 12px; }
+.slider { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 14px; color: var(--ink-faint); }
+.slider input { flex: 1; accent-color: var(--accent); height: 28px; }
+.side { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; align-items: start; }
+.side figure { margin: 0; }
+.side figcaption { font-size: 13px; color: var(--ink-faint); margin-bottom: 6px; font-weight: 600; }
+.side img { width: 100%; height: auto; border-radius: 6px; border: 1px solid var(--rule); display: block; }
+.missing { min-height: 160px; border-radius: 6px; border: 1px dashed var(--rule); display: grid; place-items: center; color: var(--ink-faint); padding: 16px; text-align: center; }
+.hint { font-size: 13px; color: var(--ink-faint); margin-top: 8px; }
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 20px 48px; margin-top: 28px; }
+.lists h3 { font-size: 15px; font-weight: 600; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 2px solid var(--accent); }
+.lists .kept h3 { border-bottom-color: var(--ink-faint); }
+.lists .open h3 { border-bottom-color: var(--ink); }
+.lists ul { margin: 0; padding: 0; list-style: none; }
+.lists li { padding: 9px 0; border-bottom: 1px solid var(--rule); color: var(--ink-soft); }
+.lists li b { color: var(--ink); font-weight: 600; }
+.lists .why { display: block; font-size: 14px; color: var(--ink-faint); margin-top: 2px; }
+.error { color: var(--ink); }
+@media (max-width: 760px) {
+  .side { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<main class="band"><div class="wrap">
+  <div class="head">
+    <div>
+      <h1 id="title">Before and after</h1>
+      <p class="lede" id="subtitle" hidden></p>
+    </div>
+    <div class="stats">
+      <div class="stat" id="count-stat" hidden><b id="count-value"></b><span id="count-noun"></span></div>
+      <div class="stat" id="change-stat" hidden><b id="change-value"></b><span>changes</span></div>
+    </div>
+  </div>
+  <div class="strip" id="strip" aria-label="Pairs" hidden></div>
+
+  <div class="bar">
+    <h2 id="pair-title"></h2>
+    <div class="controls">
+      <div class="group" id="viewport-tabs" role="group" aria-label="Viewport" hidden></div>
+      <div class="group" role="group" aria-label="Compare view">
+        <button type="button" data-mode="wipe" aria-pressed="true">Wipe</button>
+        <button type="button" data-mode="side" aria-pressed="false">Side by side</button>
+        <button type="button" data-mode="flip" aria-pressed="false">Flip</button>
+      </div>
+    </div>
+  </div>
+
+  <section id="wipe">
+    <div class="frame" id="wipe-frame">
+      <img id="wipe-before" alt="">
+      <div class="layer" id="wipe-after-layer"><img id="wipe-after" alt=""></div>
+      <div class="cut-line" id="wipe-line"></div>
+      <span class="tag left" id="wipe-tag-left">Before</span>
+      <span class="tag right" id="wipe-tag-right">After</span>
+    </div>
+    <label class="slider" id="wipe-slider">Before
+      <input id="wipe-range" type="range" min="0" max="100" step="0.5" value="50" aria-label="Wipe between before and after">
+    After</label>
+    <p class="hint" id="wipe-hint">Drag across the image, or use the slider. The left and right arrow keys move between pairs.</p>
+  </section>
+
+  <section id="side" class="side" hidden>
+    <figure><figcaption>Before</figcaption><img id="side-before" alt=""><div class="missing" id="side-before-missing" hidden></div></figure>
+    <figure><figcaption>After</figcaption><img id="side-after" alt=""><div class="missing" id="side-after-missing" hidden></div></figure>
+  </section>
+
+  <section id="flip" hidden>
+    <div class="frame" id="flip-frame"><img id="flip-image" alt=""><span class="tag left" id="flip-tag"></span></div>
+    <p class="hint">Click the image, or press the space bar, to flip between before and after. Small shifts are easier to see in place than side by side.</p>
+  </section>
+
+  <div class="lists" id="lists">
+    <div class="changed" id="changed-section"><h3>What changed, and why</h3><ul id="changed-list"></ul></div>
+    <div class="kept" id="kept-section"><h3>Left as is, on purpose</h3><ul id="kept-list"></ul></div>
+    <div class="open" id="open-section"><h3>Still open</h3><ul id="open-list"></ul></div>
+  </div>
+</div></main>
+
+<script type="application/json" id="data">__BEFORE_AFTER_DATA__</script>
+<script>
+// Wrapping the code in braces keeps its names out of the page's global scope.
+{
+  /** Returns the element with this id. */
+  const byId = (id) => document.getElementById(id);
+
+  // How far apart, in pixels, the heights of a pair may be before the page opens side by side.
+  // Reason: full-page screenshots of a fix that moves a section do not line up in a wipe.
+  const HEIGHT_TOLERANCE = 4;
+
+  let data;
+  try {
+    data = JSON.parse(byId("data").textContent);
+  } catch {
+    data = null;
+  }
+
+  let currentPair = 0;
+  let currentViewport = null;
+  let mode = "wipe";
+  // Becomes true once the person picks a view; from then on that view stays for every pair and tab.
+  let viewChosenByPerson = false;
+  let flipShowsAfter = true;
+  let wipePercent = 50;
+
+  /** Turns a viewport name such as "phone-dark" or "w1440" into a tab label such as "Phone, dark". */
+  function viewportLabel(name) {
+    const dark = name.endsWith("-dark");
+    const base = dark ? name.slice(0, -"-dark".length) : name;
+    let label;
+    const width = /^w([0-9]+)$/.exec(base);
+    if (width) {
+      label = `${width[1]} px`;
+    } else {
+      label = base.charAt(0).toUpperCase() + base.slice(1);
+    }
+    return dark ? `${label}, dark` : label;
+  }
+
+  /** Returns every viewport name of the data, in the order it first appears. */
+  function allViewportNames() {
+    const names = [];
+    for (const pair of data.pairs) {
+      for (const viewport of pair.viewports) {
+        if (!names.includes(viewport.name)) names.push(viewport.name);
+      }
+    }
+    return names;
+  }
+
+  /** Returns the viewport of the current pair to show: the chosen tab when the pair has it, else its first. */
+  function shownViewport() {
+    const pair = data.pairs[currentPair];
+    const chosen = pair.viewports.find((viewport) => viewport.name === currentViewport);
+    return chosen ?? pair.viewports[0];
+  }
+
+  /** Makes an element with a tag name and, when given, a text, put in with textContent. */
+  function makeElement(tagName, text) {
+    const element = document.createElement(tagName);
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+
+  /** Sets an image to a picture of the pair, or hides it when that side is missing. */
+  function setImage(image, picture, altText) {
+    if (picture === null) {
+      image.hidden = true;
+      image.removeAttribute("src");
+      return;
+    }
+    image.hidden = false;
+    image.src = picture.src;
+    image.alt = altText;
+  }
+
+  /** Returns "Cut" for a missing after image and "New" for a missing before image, as the tag text. */
+  function missingWord(viewport) {
+    return viewport.after === null ? "Cut" : "New";
+  }
+
+  /** Builds the row of thumbnails, one per pair. It stays hidden for one pair. */
+  function buildStrip() {
+    const strip = byId("strip");
+    if (data.pairs.length < 2) return;
+    strip.hidden = false;
+    data.pairs.forEach((pair, index) => {
+      const button = makeElement("button");
+      button.type = "button";
+      button.className = "thumb";
+      const viewport = pair.viewports[0];
+      if (viewport.after === null) button.classList.add("cut");
+      const image = makeElement("img");
+      image.alt = "";
+      image.loading = "lazy";
+      image.src = (viewport.after ?? viewport.before).src;
+      button.append(image, makeElement("span", pair.label));
+      button.setAttribute("aria-label", pair.title);
+      button.addEventListener("click", () => showPair(index));
+      strip.append(button);
+    });
+  }
+
+  /** Builds one tab per viewport. The tabs stay hidden when the data has one viewport. */
+  function buildViewportTabs() {
+    const names = allViewportNames();
+    currentViewport = names[0];
+    if (names.length < 2) return;
+    const tabs = byId("viewport-tabs");
+    tabs.hidden = false;
+    for (const name of names) {
+      const button = makeElement("button", viewportLabel(name));
+      button.type = "button";
+      button.dataset.viewport = name;
+      button.addEventListener("click", () => {
+        currentViewport = name;
+        drawPair(true);
+      });
+      tabs.append(button);
+    }
+  }
+
+  /** Moves the wipe line to a percentage of the frame width: before on the left, after on the right. */
+  function setWipe(percent) {
+    wipePercent = Math.max(0, Math.min(100, percent));
+    byId("wipe-after-layer").style.clipPath = `inset(0 0 0 ${wipePercent}%)`;
+    byId("wipe-line").style.left = `${wipePercent}%`;
+    byId("wipe-range").value = String(wipePercent);
+  }
+
+  /** Draws the wipe view of a viewport; a cut or new image shows alone with its tag. */
+  function drawWipe(viewport, pairTitle) {
+    const frame = byId("wipe-frame");
+    const single = viewport.before === null || viewport.after === null;
+    const only = viewport.before ?? viewport.after;
+    // The frame is never wider than the screenshot, so a phone capture keeps its own width.
+    frame.style.maxWidth = `${only.width}px`;
+    frame.classList.toggle("single", single);
+    if (single) {
+      setImage(byId("wipe-before"), only, `${pairTitle}, ${missingWord(viewport).toLowerCase()}`);
+      byId("wipe-after-layer").hidden = true;
+      byId("wipe-line").hidden = true;
+      byId("wipe-tag-right").hidden = true;
+      byId("wipe-slider").hidden = true;
+      byId("wipe-hint").hidden = true;
+      byId("wipe-tag-left").textContent = viewport.after === null ? "Before · cut" : "After · new";
+      return;
+    }
+    setImage(byId("wipe-before"), viewport.before, `${pairTitle}, before`);
+    setImage(byId("wipe-after"), viewport.after, `${pairTitle}, after`);
+    byId("wipe-after-layer").hidden = false;
+    byId("wipe-line").hidden = false;
+    byId("wipe-tag-right").hidden = false;
+    byId("wipe-slider").hidden = false;
+    byId("wipe-hint").hidden = false;
+    byId("wipe-tag-left").textContent = "Before";
+    setWipe(wipePercent);
+  }
+
+  /** Draws the side-by-side view, with a box that says "Cut" or "New" in place of a missing image. */
+  function drawSide(viewport, pairTitle) {
+    for (const side of ["before", "after"]) {
+      const picture = viewport[side];
+      setImage(byId(`side-${side}`), picture, `${pairTitle}, ${side}`);
+      const missing = byId(`side-${side}-missing`);
+      missing.hidden = picture !== null;
+      missing.textContent = side === "after" ? "Cut" : "New";
+    }
+  }
+
+  /** Draws the flip view with whichever image is showing; a cut or new image shows alone. */
+  function drawFlip(viewport, pairTitle) {
+    const frame = byId("flip-frame");
+    let showAfter = flipShowsAfter;
+    if (viewport.after === null) showAfter = false;
+    if (viewport.before === null) showAfter = true;
+    const picture = showAfter ? viewport.after : viewport.before;
+    frame.style.maxWidth = `${picture.width}px`;
+    setImage(byId("flip-image"), picture, `${pairTitle}, ${showAfter ? "after" : "before"}`);
+    let tag = showAfter ? "After" : "Before";
+    if (viewport.after === null || viewport.before === null) {
+      tag = `${tag} · ${missingWord(viewport).toLowerCase()}`;
+    }
+    byId("flip-tag").textContent = tag;
+  }
+
+  /** Fills one list section from its items, and hides the section when it has none. */
+  function fillList(sectionId, listId, items, describe) {
+    const list = byId(listId);
+    list.replaceChildren();
+    byId(sectionId).hidden = items.length === 0;
+    for (const item of items) {
+      const entry = makeElement("li");
+      const parts = describe(item);
+      entry.append(makeElement("b", parts.lead), document.createTextNode(` ${parts.text}`));
+      if (parts.why) {
+        const why = makeElement("span", `Why: ${parts.why}`);
+        why.className = "why";
+        entry.append(why);
+      }
+      list.append(entry);
+    }
+  }
+
+  /** Fills the three lists of the current pair, and hides the whole block when all are empty. */
+  function drawLists(pair) {
+    fillList("changed-section", "changed-list", pair.changed, (item) => ({
+      lead: `${item.title}.`,
+      text: item.new_problem ? `${item.change} New problem: ${item.new_problem}` : item.change,
+      why: item.why,
+    }));
+    fillList("kept-section", "kept-list", pair.kept, (item) => ({
+      lead: `${item.title}.`,
+      text: item.reason,
+      why: item.why,
+    }));
+    fillList("open-section", "open-list", pair.open, (item) => ({
+      lead: `${item.title}.`,
+      text: item.worse ? "Worse after the fix." : "",
+      why: item.why,
+    }));
+    byId("lists").hidden = pair.changed.length + pair.kept.length + pair.open.length === 0;
+  }
+
+  /** Switches between the wipe, side-by-side, and flip views. */
+  function setMode(next) {
+    mode = next;
+    for (const name of ["wipe", "side", "flip"]) {
+      byId(name).hidden = name !== mode;
+    }
+    for (const button of document.querySelectorAll("[data-mode]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
+    }
+  }
+
+  /**
+   * Draws the current pair at the shown viewport. When pickMode is true and the person has not
+   * picked a view yet, it also picks the opening view: side by side when the two heights differ by
+   * more than HEIGHT_TOLERANCE, and wipe otherwise. A view the person picked always stays.
+   */
+  function drawPair(pickMode) {
+    const pair = data.pairs[currentPair];
+    const viewport = shownViewport();
+    const pairTitle = pair.title || data.title;
+    byId("pair-title").textContent = pair.title;
+    if (pickMode && !viewChosenByPerson) {
+      const both = viewport.before !== null && viewport.after !== null;
+      const heightsDiffer = both && Math.abs(viewport.before.height - viewport.after.height) > HEIGHT_TOLERANCE;
+      setMode(heightsDiffer ? "side" : "wipe");
+    }
+    drawWipe(viewport, pairTitle);
+    drawSide(viewport, pairTitle);
+    drawFlip(viewport, pairTitle);
+    for (const button of document.querySelectorAll("[data-viewport]")) {
+      button.setAttribute("aria-pressed", String(button.dataset.viewport === viewport.name));
+    }
+    drawLists(pair);
+  }
+
+  /** Shows one pair; the index wraps around, so the right arrow on the last pair goes to the first. */
+  function showPair(index) {
+    const count = data.pairs.length;
+    // Adding count before the remainder keeps the index positive when it goes below 0.
+    currentPair = (index + count) % count;
+    flipShowsAfter = true;
+    for (const [position, button] of document.querySelectorAll(".thumb").entries()) {
+      button.setAttribute("aria-current", String(position === currentPair));
+    }
+    drawPair(true);
+  }
+
+  /** Moves the wipe line to where the pointer is over the frame. */
+  function wipeFromPointer(event) {
+    const box = byId("wipe-frame").getBoundingClientRect();
+    setWipe(((event.clientX - box.left) / box.width) * 100);
+  }
+
+  /** Connects the mouse, touch, and keyboard controls. */
+  function connectControls() {
+    const frame = byId("wipe-frame");
+    let dragging = false;
+    frame.addEventListener("pointerdown", (event) => {
+      if (frame.classList.contains("single")) return;
+      dragging = true;
+      // Pointer capture keeps the drag going when the pointer leaves the frame.
+      frame.setPointerCapture(event.pointerId);
+      wipeFromPointer(event);
+    });
+    frame.addEventListener("pointermove", (event) => {
+      if (dragging) wipeFromPointer(event);
+    });
+    frame.addEventListener("pointerup", () => { dragging = false; });
+    frame.addEventListener("pointercancel", () => { dragging = false; });
+    byId("wipe-range").addEventListener("input", (event) => setWipe(Number(event.target.value)));
+    for (const button of document.querySelectorAll("[data-mode]")) {
+      button.addEventListener("click", () => {
+        viewChosenByPerson = true;
+        setMode(button.dataset.mode);
+      });
+    }
+    byId("flip-frame").addEventListener("click", () => {
+      flipShowsAfter = !flipShowsAfter;
+      drawFlip(shownViewport(), data.pairs[currentPair].title || data.title);
+    });
+    document.addEventListener("keydown", (event) => {
+      // Arrow keys on the slider move the slider, not the pair.
+      if (event.target instanceof HTMLInputElement) return;
+      if (event.key === "ArrowRight" && data.pairs.length > 1) showPair(currentPair + 1);
+      if (event.key === "ArrowLeft" && data.pairs.length > 1) showPair(currentPair - 1);
+      if (event.key === " " && mode === "flip") {
+        // preventDefault stops the space bar from scrolling the page.
+        event.preventDefault();
+        flipShowsAfter = !flipShowsAfter;
+        drawFlip(shownViewport(), data.pairs[currentPair].title || data.title);
+      }
+    });
+  }
+
+  /** Fills the title, the subtitle, and the counts above the strip. */
+  function drawHeading() {
+    byId("title").textContent = data.title;
+    document.title = data.title;
+    if (data.subtitle) {
+      byId("subtitle").textContent = data.subtitle;
+      byId("subtitle").hidden = false;
+    }
+    if (data.counts && data.pairs.length > 1) {
+      byId("count-value").textContent = `${data.counts.before} → ${data.counts.after}`;
+      byId("count-noun").textContent = data.counts.noun;
+      byId("count-stat").hidden = false;
+    }
+    if (data.changes !== null) {
+      byId("change-value").textContent = String(data.changes);
+      byId("change-stat").hidden = false;
+    }
+  }
+
+  if (data === null || !Array.isArray(data.pairs) || data.pairs.length === 0) {
+    const message = makeElement("p", "This page has no data. Build it with scripts/before-after.mjs.");
+    message.className = "error";
+    document.querySelector(".wrap").replaceChildren(message);
+  } else {
+    drawHeading();
+    buildStrip();
+    buildViewportTabs();
+    connectControls();
+    showPair(0);
+  }
+}
+</script>
+</body>
+</html>

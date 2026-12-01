@@ -46,7 +46,7 @@ If Playwright is missing, the skills show you the install commands and ask befor
    /plugin install deskcrit@deskcrit
    ```
 
-3. Run `/plugin` and check that the `crit-loop` and `design-critic` skills are listed.
+3. Run `/plugin` and check that the `crit-loop`, `design-critic`, and `before-after` skills are listed.
 
 If you added the marketplace before 2026-11-27, your copy holds about 360 MB of test images. To get the small copy, remove the marketplace and add it again:
 
@@ -57,7 +57,7 @@ If you added the marketplace before 2026-11-27, your copy holds about 360 MB of 
 
 ## Use
 
-The plugin has two skills. You start them by asking in plain words, or by name.
+The plugin has three skills. You start them by asking in plain words, or by name.
 
 **Critique one image.** Give Claude a screenshot, mockup, poster, slide, or chart and ask for a crit:
 
@@ -96,6 +96,16 @@ Each round captures the page, fixes every finding of the work order, the most im
 
 For a deck or a flow of screens, give the deck as one HTML file whose hash anchor picks the slide, such as `deck.html#3` for slide 3. For each slide the loop captures only the element whose id the hash names, also when the hash only scrolls. Each round critiques every slide and checks the slides for consistency on one contact sheet, and the loop fixes each break that the consistency check names. When a slide's crit and the consistency check ask for opposite changes, the slide keeps the deck's pattern, and a change to the pattern itself comes to you as a proposal at the end. It stops when no slide has a finding left, ranked or smaller, and the consistency check finds no break, or when two rounds in a row close nothing. Facts work as they do for a page: one question per round covers every slide, and the consistency check may ask for a fact to fill a slide that a cut left too thin. A slide that waits only on a fact you did not give does not keep the loop going.
 
+When the loop stops, it writes `outcome.json` in its loop folder, and its last message names that folder.
+
+**See the changes on one page.** After a loop, ask for a before/after page, or run:
+
+```
+/deskcrit:before-after
+```
+
+The skill builds one page that compares round 1 with the last round: a wipe, side-by-side, and flip view of each viewport, a strip of slides for a deck, and three lists from `outcome.json`: what changed and why, what the loop left as it is on purpose, and what is still open. It saves the page and its images in `.deskcrit/before-after/<date>-<n>/` in your project, because the loop folder sits in the system temp folder, which your computer clears. When Claude Code can publish an Artifact, the skill publishes the page and gives you a private link that you can share. Otherwise, or when the page is too large to publish as one Artifact, it gives you the path of `index.html`, which opens from disk. You can also give it two images, or two folders of images that it pairs by file name; that page has no lists. When the loop's message is gone, the skill asks you for the loop folder.
+
 The critic only critiques. It does not edit files.
 
 ## Develop
@@ -119,10 +129,10 @@ npm run ci          # lint, type check, unit tests
 
 | Path | What it holds |
 | --- | --- |
-| `plugin/` | The plugin: both skills, their agents, scripts, and references. [plugin/README.md](plugin/README.md) explains the scripts. |
+| `plugin/` | The plugin: the three skills, their agents, scripts, and references. [plugin/README.md](plugin/README.md) explains the scripts. |
 | `GUIDELINES.md` | The catalog of guidelines, each with its rule and source. |
 | `packs/` | Eight guideline packs, each with criteria and rendered test images. [packs/README.md](packs/README.md) explains how to render them. |
-| `schemas/` | JSON Schemas for packs, measured facts, and work orders. |
+| `schemas/` | JSON Schemas for packs, measured facts, work orders, and the outcome of a fix loop. |
 | `evals/` | Evaluations of the critic, with saved crits that replay without a model call. |
 | `docs/PRD.md` | The specification. It decides what the code must do. |
 | `docs/CONSTITUTION.md` | The coding standards. |
