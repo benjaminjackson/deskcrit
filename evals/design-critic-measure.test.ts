@@ -815,7 +815,6 @@ describe("runMeasure", () => {
       repositoryRoot,
     );
     expect(result.exitCode).toBe(EXIT_USAGE);
-    expect(result.exitCode).toBe(2);
     expect(result.lines).toHaveLength(1);
     expect(result.lines[0]).toMatch(/^refused: /);
     expect(result.lines[0]).toContain(factsPath);

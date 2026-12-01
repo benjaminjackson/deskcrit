@@ -360,6 +360,13 @@ describe("the crit-loop skill commands", () => {
     expect(scriptNames).toContain("measure.mjs");
   });
 
+  it("makes the deck capture paths absolute", () => {
+    // The deck capture paragraph is prose, not a node command line, so the test above misses it (crit-whs).
+    expect(SKILL_TEXT).toContain(
+      "`<deck file>` the absolute path of the deck file or its URL, and `<round folder>` the absolute path of the round folder",
+    );
+  });
+
   it("gives the measure script the page and --out as absolute paths", () => {
     // The working folder of one Bash call does not carry over to the next, so a relative --out once
     // made round 2 write over round 1 (crit-whs).

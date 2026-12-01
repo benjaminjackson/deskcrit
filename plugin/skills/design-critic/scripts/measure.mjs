@@ -2864,8 +2864,6 @@ export async function runMeasure(commandArguments, workingDirectory) {
     let outputFolder;
     if (folderGiven) {
       outputFolder = resolve(workingDirectory, folderArgument);
-      // A folder that already holds facts.json holds an earlier capture, such as an earlier round
-      // of the fix loop, so measuring into it would replace that capture (crit-whs).
       const earlierFacts = join(outputFolder, "facts.json");
       if (existsSync(earlierFacts)) {
         return {
