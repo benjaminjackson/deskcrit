@@ -203,30 +203,14 @@ describe("the fixture outcomes", () => {
 // and the schema accepting them records that (crit-7yt).
 describe("the outcomes that only the script refuses", () => {
   const folder = join(FIXTURES, "script-only-refusals");
-  const variants: [
-    string,
-    string,
-    (outcome: { findings: { status: string }[] }) => void,
-  ][] = [
-    ["open-with-no-finding-left.json", "findings[1] is open", () => {}],
-    [
-      "open-with-no-finding-left.json",
-      "findings[1] is worse",
-      (outcome) => {
-        const finding = outcome.findings[1];
-        if (finding !== undefined) finding.status = "worse";
-      },
-    ],
-  ];
+  const fileName = "open-with-no-finding-left.json";
   it("has a test for every file", () => {
-    expect(readdirSync(folder).sort()).toEqual([
-      "open-with-no-finding-left.json",
-    ]);
+    expect(readdirSync(folder).sort()).toEqual([fileName]);
   });
-  for (const [fileName, expected, change] of variants) {
-    it(`the schema accepts and the script refuses ${fileName}: ${expected}`, () => {
+  for (const status of ["open", "worse"]) {
+    it(`the schema accepts and the script refuses ${fileName} with the finding ${status}`, () => {
       const outcome = JSON.parse(readFileSync(join(folder, fileName), "utf8"));
-      change(outcome);
+      outcome.findings[1].status = status;
       expect(
         validateOutcome(outcome),
         JSON.stringify(validateOutcome.errors),
@@ -241,10 +225,13 @@ describe("the outcomes that only the script refuses", () => {
       ]);
       expect(result.status).toBe(2);
       expect(result.lines).toHaveLength(1);
-      expect(result.lines[0]).toContain(expected);
       expect(result.lines[0]).toContain(
-        "so stop_rule cannot be no_finding_left",
+        "stop_rule is no_finding_left, but these findings are open or worse",
       );
+      expect(result.lines[0]).toContain(
+        `cramped-footer "The footer links touch" (${status})`,
+      );
+      expect(result.lines[0]).not.toContain("faint-body-copy");
     });
   }
 });

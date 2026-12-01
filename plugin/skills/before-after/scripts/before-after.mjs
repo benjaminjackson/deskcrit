@@ -314,13 +314,19 @@ export function checkOutcome(outcome) {
     }
   });
   if (outcome.stop_rule === "no_finding_left") {
-    outcome.findings.forEach((finding, index) => {
-      if (finding.status === "open" || finding.status === "worse") {
-        refuse(
-          `findings[${index}] is ${finding.status}, so stop_rule cannot be no_finding_left`,
-        );
-      }
-    });
+    const notDone = outcome.findings.filter(
+      (finding) => finding.status === "open" || finding.status === "worse",
+    );
+    if (notDone.length > 0) {
+      const names = notDone
+        .map(
+          (finding) => `${finding.id} "${finding.title}" (${finding.status})`,
+        )
+        .join(", ");
+      refuse(
+        `stop_rule is no_finding_left, but these findings are open or worse: ${names}; write stop_rule nothing_closed_two_rounds or stopped_on_error, or mark each one skipped with its skip_reason`,
+      );
+    }
   }
 }
 
