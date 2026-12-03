@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Scroll reveal</title>
+<!-- A page that shows each section only when it enters the viewport, for the browser check of
+     measure.mjs (FR-79, crit-fw7). Each .reveal paragraph starts at opacity 0, and an
+     IntersectionObserver fades it in. #first is on the first screen; #second and #third are
+     below it. Every paragraph must be measured visible, with contrast 21, black on white. The
+     smooth scroll rule checks that every scroll of measure.mjs is instant (crit-9iw). -->
+<style>
+  html { scroll-behavior: smooth; }
+  body { margin: 0; padding: 40px; font-family: sans-serif; color: #000; background: #fff; }
+  section { height: 1200px; }
+  .reveal { opacity: 0; transform: translateY(24px); transition: opacity 0.6s ease, transform 0.6s ease; }
+  .reveal.in-view { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+<section><p id="first" class="reveal">The first section is on the first screen.</p></section>
+<section><p id="second" class="reveal">The second section appears when it scrolls into view.</p></section>
+<section><p id="third" class="reveal">The third section appears when it scrolls into view.</p></section>
+<script>
+  const observer = new IntersectionObserver((entries) => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) {
+        entry.target.classList.add("in-view");
+        observer.unobserve(entry.target);
+      }
+    }
+  });
+  for (const element of document.querySelectorAll(".reveal")) {
+    observer.observe(element);
+  }
+</script>
+</body>
+</html>

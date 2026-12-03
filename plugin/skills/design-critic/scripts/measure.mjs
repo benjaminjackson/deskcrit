@@ -116,6 +116,12 @@ const LOAD_TIMEOUT_MS = 30_000;
 /** How long to wait for the network to go quiet and for web fonts after the load event. */
 const SETTLE_TIMEOUT_MS = 5_000;
 
+/** How long to pause on each screen while scrolling down, so the page can show what enters view (crit-fw7). */
+const SCROLL_STEP_PAUSE_MS = 150;
+
+/** The most screens to scroll down before the screenshot; a page that keeps growing stops here (crit-fw7). */
+const MAX_SCROLL_SCREENS = 50;
+
 export const EXIT_USAGE = 2;
 export const EXIT_CANNOT_MEASURE = 3;
 export const EXIT_TOOL_MISSING = 4;
@@ -1160,7 +1166,9 @@ function readPage(limits) {
   }
 
   // Measure layout at the top of the page, so fixed and sticky elements sit where the screenshot shows them.
-  window.scrollTo(0, 0);
+  // Every scroll here is instant: under `scroll-behavior: smooth` a plain scrollTo only starts an
+  // animation, so the window would not have moved when the next line reads it (crit-fw7).
+  window.scrollTo({ left: 0, top: 0, behavior: "instant" });
 
   // Each owner gets its text nodes in document order, and a { lineBreak: true } entry for each <br>.
   const entriesByOwner = new Map();
@@ -1542,10 +1550,11 @@ function readPage(limits) {
       }
       const pageX = rect.centerX;
       const pageY = (rect.top + rect.bottom) / 2;
-      window.scrollTo(
-        Math.max(0, pageX - window.innerWidth / 2),
-        Math.max(0, pageY - window.innerHeight / 2),
-      );
+      window.scrollTo({
+        left: Math.max(0, pageX - window.innerWidth / 2),
+        top: Math.max(0, pageY - window.innerHeight / 2),
+        behavior: "instant",
+      });
       const stack = document.elementsFromPoint(
         pageX - window.scrollX,
         pageY - window.scrollY,
@@ -1617,7 +1626,7 @@ function readPage(limits) {
     }
   }
   forceHits.remove();
-  window.scrollTo(0, 0);
+  window.scrollTo({ left: 0, top: 0, behavior: "instant" });
 
   // Where no element paints, the browser shows the root's background, or the body's when the root has none.
   let canvasColor = getComputedStyle(document.documentElement).backgroundColor;
@@ -1740,7 +1749,8 @@ function firstLineOf(error) {
 
 /**
  * Opens the page in one viewport, in light mode unless the caller names dark, and waits for it to settle: the load event, a
- * quiet network, and web fonts, each with a time limit. A page that never settles is still
+ * quiet network, and web fonts, each with a time limit. Then it scrolls through the page once, so
+ * content that appears on scroll is drawn. A page that never settles is still
  * measured, and the returned notes say what did not finish. An HTTP error status refuses the page.
  * It also returns the URL the browser ended on, which differs from the one asked after a redirect.
  */
@@ -1817,7 +1827,66 @@ async function openPage(
       `web font ${family} failed to load; text that names it is drawn in a fallback font`,
     );
   }
+  await scrollThroughPage(page, notes);
   return { context, page, notes, finalUrl: page.url() };
+}
+
+/**
+ * Scrolls the window down one screen at a time to the bottom of the page, pausing on each screen,
+ * then waits for a quiet network and scrolls back to where the page opened. Reason: many pages show
+ * a section or load an image only when it enters the viewport (an IntersectionObserver reveal,
+ * `loading="lazy"`), and a full-page screenshot never scrolls, so without this every section below
+ * the first screen is blank (crit-fw7). A page that is still growing after MAX_SCROLL_SCREENS screens
+ * gets a note. Each scroll is instant, so `scroll-behavior: smooth` cannot delay it.
+ */
+async function scrollThroughPage(page, notes) {
+  const startPosition = await page.evaluate(() => ({
+    x: window.scrollX,
+    y: window.scrollY,
+  }));
+  let reachedBottom = false;
+  for (let screen = 0; screen < MAX_SCROLL_SCREENS; screen += 1) {
+    reachedBottom = await page.evaluate(() => {
+      const before = window.scrollY;
+      window.scrollTo({
+        left: window.scrollX,
+        top: before + window.innerHeight,
+        behavior: "instant",
+      });
+      const atBottom =
+        window.scrollY + window.innerHeight >=
+        document.documentElement.scrollHeight - 1;
+      // A window that did not move cannot scroll further, for example under overflow: hidden.
+      const stuck = window.scrollY === before;
+      return atBottom || stuck;
+    });
+    await page.waitForTimeout(SCROLL_STEP_PAUSE_MS);
+    if (reachedBottom) {
+      break;
+    }
+  }
+  if (!reachedBottom) {
+    notes.push(
+      `the page was still growing after ${MAX_SCROLL_SCREENS} screens of scrolling; content below that may be blank`,
+    );
+  }
+  try {
+    await page.waitForLoadState("networkidle", { timeout: SETTLE_TIMEOUT_MS });
+  } catch {
+    notes.push(
+      `the network did not go quiet within ${SETTLE_TIMEOUT_MS / 1000} s after scrolling through the page; images that load on scroll may be missing`,
+    );
+  }
+  await page.evaluate(
+    (position) =>
+      window.scrollTo({
+        left: position.x,
+        top: position.y,
+        behavior: "instant",
+      }),
+    startPosition,
+  );
+  await page.waitForTimeout(SCROLL_STEP_PAUSE_MS);
 }
 
 /**
