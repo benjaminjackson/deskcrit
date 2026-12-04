@@ -21,6 +21,8 @@
 // whose hash names no element, measures the whole page with a note.
 // It measures hash-anchor.html#top, whose hash names an anchor with no size, and checks that it
 // gives the same text blocks as the page with no hash, plus a note.
+// It measures scroll-reveal.html, whose sections fade in only when they enter the viewport, and
+// checks that every section is measured visible, with contrast 21 (crit-fw7, crit-9iw).
 // It also serves pages from a local HTTP server to check that a 404 is refused with one line, that
 // a redirect is recorded, and that a page that does not open gives one line. Then it compares the
 // parts of each facts.json that do not depend on the machine with the committed
@@ -406,6 +408,21 @@ check(
   validateFacts(scrollTwo.facts),
   `the hash-scroll.html#2 facts.json does not validate: ${JSON.stringify(validateFacts.errors)}`,
 );
+
+// A page that shows each section only when it enters the viewport (crit-fw7): measure.mjs scrolls
+// through the page before the screenshot, so every paragraph is visible, black on white, contrast 21.
+// Without that scroll, #second and #third stay at opacity 0 and get no contrast number. The page
+// also sets scroll-behavior: smooth, so a scroll that is not instant drops them from the facts (crit-9iw).
+const reveal = await measureCommittedPage("evals/measure/scroll-reveal.html", [
+  "--desktop",
+]);
+for (const selector of ["#first", "#second", "#third"]) {
+  const block = findBlock(reveal.facts, "desktop", selector);
+  check(
+    block?.contrast === 21,
+    `scroll-reveal.html ${selector} contrast ${block?.contrast} (${block?.contrast_note}), expected 21: the section was not revealed`,
+  );
+}
 
 // A hash that names no element measures the whole page, with a note.
 const scrollMissing = await measureCommittedPage(
