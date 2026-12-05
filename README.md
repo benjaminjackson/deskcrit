@@ -28,9 +28,9 @@ It also writes `work-order.json`, which a coding agent can act on: one entry per
 
 - [Claude Code](https://claude.com/claude-code).
 - Node.js 22 or later.
-- Optional: the `playwright` package and its Chromium in the project you work in. With them, the critic measures the page (font sizes, line lengths, contrast, target sizes) in place of estimating from pixels. Install them with `npm install playwright` and `npx playwright install chromium`.
+- npm and a network connection on the first run, so the skills can install Playwright and its Chromium. With them, the critic measures the page (font sizes, line lengths, contrast, target sizes) in place of estimating from pixels. A project that already has the `playwright` package uses its own copy.
 
-If Playwright is missing, the skills show you the install commands and ask before they install anything. If you say no, the critic works from the image alone and says so in its answer. Its contrast and size findings are then estimates, not measurements.
+If no project has Playwright, the skills install it once into a shared folder in your temp folder and reuse it on every later run; `plugin/README.md` says where. If that install fails, the critic works from the image alone and says so in its answer. Its contrast and size findings are then estimates, not measurements.
 
 ## Install
 

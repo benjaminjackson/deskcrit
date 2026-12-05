@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -822,9 +823,16 @@ describe("runMeasure", () => {
     expect(readdirSync(outputFolder)).toEqual(["facts.json"]);
   });
 
-  it("exits 4 with one line that names the install commands when Playwright is missing", async () => {
-    // A copy of the scripts in a new folder has no packs/ beside it, as in an installed plugin, and
-    // the empty working folder has no project that holds playwright.
+  /**
+   * Copies the scripts into a new folder, which has no packs/ beside it, as in an installed
+   * plugin, and makes an empty working folder with a page, which has no project that holds
+   * playwright. It returns the imported copy, the page, and the working folder.
+   */
+  async function copyWithNoPlaywright(): Promise<{
+    copy: typeof import("../plugin/skills/design-critic/scripts/measure.mjs");
+    pageFile: string;
+    workingFolder: string;
+  }> {
     const installFolder = mkdtempSync(join(tmpdir(), "measure-missing-tool-"));
     const scriptsCopy = join(
       installFolder,
@@ -839,16 +847,100 @@ describe("runMeasure", () => {
     const pageFile = join(workingFolder, "page.html");
     writeFileSync(pageFile, "<p>x</p>");
     const copy = await import(join(scriptsCopy, "measure.mjs"));
-    const result = await copy.runMeasure(
-      [pageFile, "--out", join(workingFolder, "out")],
-      workingFolder,
+    return { copy, pageFile, workingFolder };
+  }
+
+  it("installs Playwright into the shared folder when no project has it, and exits 4 with one line when that fails", async () => {
+    const { copy, pageFile, workingFolder } = await copyWithNoPlaywright();
+    const sharedFolder = join(workingFolder, "shared-playwright");
+    process.env.DESKCRIT_PLAYWRIGHT_DIR = sharedFolder;
+    const commands: string[][] = [];
+    try {
+      const result = await copy.runMeasure(
+        [pageFile, "--out", join(workingFolder, "out")],
+        workingFolder,
+        (command: string, commandArguments: string[]) => {
+          commands.push([command, ...commandArguments]);
+          return false;
+        },
+      );
+      expect(commands).toHaveLength(1);
+      const npmCommand = commands[0] ?? [];
+      expect(npmCommand[0]).toBe("npm");
+      expect(npmCommand).toContain("install");
+      expect(npmCommand.join(" ")).toContain(`${sharedFolder}-installing-`);
+      expect(existsSync(sharedFolder)).toBe(false);
+      expect(result.exitCode).toBe(EXIT_TOOL_MISSING);
+      expect(result.exitCode).toBe(4);
+      expect(result.lines).toHaveLength(1);
+      expect(result.lines[0]).toMatch(/^cannot measure: /);
+      expect(result.lines[0]).toContain(sharedFolder);
+      expect(result.lines[0]).toContain("npm install --save-exact playwright@");
+      expect(result.lines[0]).toContain("npx playwright install chromium");
+    } finally {
+      delete process.env.DESKCRIT_PLAYWRIGHT_DIR;
+    }
+  });
+
+  it("never installs again into a shared folder that exists", async () => {
+    const { copy, pageFile, workingFolder } = await copyWithNoPlaywright();
+    const sharedFolder = join(workingFolder, "shared-playwright");
+    mkdirSync(sharedFolder);
+    process.env.DESKCRIT_PLAYWRIGHT_DIR = sharedFolder;
+    let commandCount = 0;
+    try {
+      const result = await copy.runMeasure(
+        [pageFile, "--out", join(workingFolder, "out")],
+        workingFolder,
+        () => {
+          commandCount += 1;
+          return true;
+        },
+      );
+      expect(commandCount).toBe(0);
+      expect(result.exitCode).toBe(EXIT_TOOL_MISSING);
+      expect(result.lines[0]).toContain(sharedFolder);
+    } finally {
+      delete process.env.DESKCRIT_PLAYWRIGHT_DIR;
+    }
+  });
+
+  it("renames the install into the shared folder only when both install steps worked", async () => {
+    const { copy, workingFolder } = await copyWithNoPlaywright();
+    const sharedFolder = join(workingFolder, "shared-playwright");
+    const installed = copy.installSharedPlaywright(
+      sharedFolder,
+      (command: string, commandArguments: string[]) => {
+        if (command === "npm") {
+          // Stands in for npm: the staging folder follows --prefix.
+          const staging =
+            commandArguments[commandArguments.indexOf("--prefix") + 1] ?? "";
+          const packageFolder = join(staging, "node_modules", "playwright");
+          mkdirSync(packageFolder, { recursive: true });
+          writeFileSync(join(packageFolder, "cli.js"), "");
+        }
+        return true;
+      },
     );
-    expect(result.exitCode).toBe(EXIT_TOOL_MISSING);
-    expect(result.exitCode).toBe(4);
-    expect(result.lines).toHaveLength(1);
-    expect(result.lines[0]).toMatch(/^cannot measure: /);
-    expect(result.lines[0]).toContain("npm install --save-exact playwright@");
-    expect(result.lines[0]).toContain("npx playwright install chromium");
+    expect(installed).toBe(true);
+    expect(
+      existsSync(join(sharedFolder, "node_modules", "playwright", "cli.js")),
+    ).toBe(true);
+    expect(
+      readdirSync(workingFolder).filter((name) =>
+        name.includes("-installing-"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("names the shared folder after the user and the Playwright version", async () => {
+    const { copy } = await copyWithNoPlaywright();
+    const folder = copy.sharedPlaywrightFolder();
+    expect(folder.startsWith(tmpdir())).toBe(true);
+    expect(folder).toContain("playwright-");
+    if (typeof process.getuid === "function") {
+      expect(folder.endsWith(`-${process.getuid()}`)).toBe(true);
+    }
   });
 
   it("names the Playwright version that packs/package.json pins", () => {
@@ -1141,10 +1233,17 @@ describe("measure.mjs in a copy of the plugin", () => {
     script: string,
     workingFolder: string,
   ): { exitCode: number | null; output: string } {
+    // An empty shared folder that exists keeps the script from installing Playwright for real.
+    const emptySharedFolder = join(workingFolder, "shared-playwright");
+    mkdirSync(emptySharedFolder, { recursive: true });
     const result = spawnSync(
       process.execPath,
       [script, "page.html", "--out", join(workingFolder, "out"), "--desktop"],
-      { cwd: workingFolder, encoding: "utf8" },
+      {
+        cwd: workingFolder,
+        encoding: "utf8",
+        env: { ...process.env, DESKCRIT_PLAYWRIGHT_DIR: emptySharedFolder },
+      },
     );
     return { exitCode: result.status, output: result.stdout + result.stderr };
   }

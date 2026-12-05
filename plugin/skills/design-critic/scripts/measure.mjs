@@ -24,10 +24,14 @@
 // <name>-dark.png and its crops, and facts.json records how it found dark mode; when none does, a
 // note says so.
 //
-// It uses Playwright, which it never installs. It looks for `playwright` first in the project of
-// the working directory, then, only when this script runs from a deskcrit checkout (GUIDELINES.md
-// and packs/package.json at the root four levels above this folder), in that checkout's packs/. An
-// installed copy of the plugin loads no package from a folder above itself. It opens
+// It uses Playwright. It looks for `playwright` first in the project of the working directory,
+// then, only when this script runs from a deskcrit checkout (GUIDELINES.md and packs/package.json
+// at the root four levels above this folder), in that checkout's packs/, and last in one shared
+// folder in the user's temp folder. An installed copy of the plugin loads no package from a folder
+// above itself. When none of them has it and the shared folder does not exist yet, it installs
+// Playwright and its Chromium into the shared folder, so later runs from any project reuse it.
+// When the Playwright it found has no Chromium, it installs Chromium, which Playwright keeps in
+// its own cache folder and never in the project. It opens
 // the page in a new browser context with no cookies, follows no link, and runs no script of its own
 // in the page other than code that reads layout and styles and scrolls the window. Only with --dark
 // does it click anything: at most two theme controls per viewport, never a link, a submit button,
@@ -37,14 +41,25 @@
 // earlier capture: it exits 2 with one "refused:" line and writes nothing.
 //
 // Exit codes: 0 when it measured, 2 for a wrong command line or a refused FOLDER, 3 when it cannot measure because the
-// page cannot be opened (404, redirect, does not load), 4 when Playwright or its Chromium is missing.
-// On codes 2, 3, and 4 it prints exactly one line. On code 4 the line names the install commands.
+// page cannot be opened (404, redirect, does not load), 4 when Playwright or its Chromium is missing
+// and installing them failed. On codes 2, 3, and 4 it prints exactly one line. On code 4 the line
+// names the install commands.
 
-import { existsSync, mkdirSync, mkdtempSync, realpathSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import {
@@ -130,8 +145,15 @@ const USAGE =
   "usage: node measure.mjs PAGE [--out FOLDER] [--desktop] [--phone] [--tablet] [--widescreen] [--width N[,N...]] [--dark]   (PAGE is an HTML file or an http(s) URL; each flag at most once; each N a whole number from 200 to 3840)";
 
 // The version is the one that packs/package.json pins. Keep the two the same.
-const PLAYWRIGHT_MISSING =
-  "Playwright is not installed; to install it in your project, run `npm install --save-exact playwright@1.63.0` and `npx playwright install chromium`, or critique the image alone.";
+const PLAYWRIGHT_PACKAGE = "playwright@1.63.0";
+
+/** Returns the one-line refusal for a Playwright that is missing and could not be installed in sharedFolder. */
+function playwrightMissingMessage(sharedFolder) {
+  return `Playwright is not installed and could not be installed in ${sharedFolder}; to install it in your project, run \`npm install --save-exact ${PLAYWRIGHT_PACKAGE}\` and \`npx playwright install chromium\`, or critique the image alone.`;
+}
+
+// How long one install command may run: the Chromium download is about 150 MB.
+const INSTALL_TIMEOUT_MS = 10 * 60 * 1000;
 
 /** An error whose message says why the script cannot measure; it prints it after "cannot measure: ". */
 export class MeasureRefusal extends Error {}
@@ -1688,29 +1710,197 @@ export function findCheckoutPacksAnchor(scriptFolder) {
 }
 
 /**
- * Loads the `playwright` package without installing it: first from the project in the working
- * directory, then, only when this script runs from a deskcrit checkout, from that checkout's
- * packs/. It returns null when neither has it.
+ * Returns the shared folder that holds the Playwright this script installs: one folder per user
+ * and Playwright version in the system temp folder, or the folder that DESKCRIT_PLAYWRIGHT_DIR
+ * names. Reason: a page in a scratch folder has no project to install Playwright in, and one
+ * shared copy lets every later run reuse it. The user id is in the name because on Linux the temp
+ * folder is shared by all users.
+ *
+ * @returns {string}
+ */
+export function sharedPlaywrightFolder() {
+  const override = process.env.DESKCRIT_PLAYWRIGHT_DIR;
+  if (override !== undefined && override !== "") {
+    return resolve(override);
+  }
+  // process.getuid exists on macOS and Linux only.
+  const userPart =
+    typeof process.getuid === "function" ? `-${process.getuid()}` : "";
+  const versionPart = PLAYWRIGHT_PACKAGE.replace("@", "-");
+  return join(tmpdir(), `deskcrit-${versionPart}${userPart}`);
+}
+
+/**
+ * Returns true when the folder belongs to the user who runs the script. Reason: a folder in a
+ * shared temp folder that another user made could hold any code, and the script would run it.
+ * On Windows, which has no user ids here, it returns true.
+ *
+ * @param {string} folder
+ */
+function ownedByCurrentUser(folder) {
+  if (typeof process.getuid !== "function") {
+    return true;
+  }
+  return statSync(folder).uid === process.getuid();
+}
+
+/**
+ * Loads the `playwright` package: first from the project in the working directory, then, only
+ * when this script runs from a deskcrit checkout, from that checkout's packs/, then from the
+ * shared folder when it exists and belongs to the user. It returns the package and the path of
+ * its command-line script (for installing Chromium), or null when none has it.
  *
  * @param {string} workingDirectory
+ * @param {string} sharedFolder
+ * @returns {{ playwright: any, cliPath: string } | null}
  */
-export function loadPlaywright(workingDirectory) {
+export function loadPlaywright(workingDirectory, sharedFolder) {
   const scriptFolder = fileURLToPath(new URL(".", import.meta.url));
   const searchFrom = [join(workingDirectory, "package.json")];
   const packsAnchor = findCheckoutPacksAnchor(scriptFolder);
   if (packsAnchor !== null) {
     searchFrom.push(packsAnchor);
   }
+  if (existsSync(sharedFolder) && ownedByCurrentUser(sharedFolder)) {
+    searchFrom.push(join(sharedFolder, "package.json"));
+  }
   for (const anchor of searchFrom) {
     try {
       // createRequire gives a `require` that loads packages as if from the anchor file's folder.
       // Playwright is a CommonJS package, so `require` gives its exports directly.
-      return createRequire(anchor)("playwright");
+      const requireFromAnchor = createRequire(anchor);
+      const playwright = requireFromAnchor("playwright");
+      const packageFolder = dirname(
+        requireFromAnchor.resolve("playwright/package.json"),
+      );
+      return { playwright, cliPath: join(packageFolder, "cli.js") };
     } catch {
       // Not found from this folder; try the next.
     }
   }
   return null;
+}
+
+/**
+ * Runs one install command with no input and no output on the terminal, and returns true when
+ * it exits 0 within the time limit. On Windows npm is a .cmd file, which needs a shell.
+ *
+ * @param {string} command
+ * @param {string[]} commandArguments
+ */
+function runInstallCommand(command, commandArguments) {
+  const result = spawnSync(command, commandArguments, {
+    stdio: "ignore",
+    timeout: INSTALL_TIMEOUT_MS,
+    shell: process.platform === "win32",
+  });
+  return result.status === 0;
+}
+
+/**
+ * Installs Playwright and its Chromium into the shared folder, and returns true when it did. It
+ * installs into a new folder beside it and renames that folder into place only when both steps
+ * worked, so two runs at once never share a half-installed folder: the first rename wins, and the
+ * other run deletes its own copy. It never replaces a shared folder that exists.
+ *
+ * @param {string} sharedFolder
+ * @param {(command: string, commandArguments: string[]) => boolean} runCommand runs one command; tests pass a stub
+ */
+export function installSharedPlaywright(
+  sharedFolder,
+  runCommand = runInstallCommand,
+) {
+  mkdirSync(dirname(sharedFolder), { recursive: true });
+  const stagingFolder = mkdtempSync(`${sharedFolder}-installing-`);
+  try {
+    // A package.json of its own keeps npm from installing into a project above the folder.
+    writeFileSync(join(stagingFolder, "package.json"), '{ "private": true }\n');
+    const installedPackage = runCommand("npm", [
+      "install",
+      "--prefix",
+      stagingFolder,
+      "--save-exact",
+      "--no-audit",
+      "--no-fund",
+      PLAYWRIGHT_PACKAGE,
+    ]);
+    if (!installedPackage) {
+      return false;
+    }
+    const cliPath = join(stagingFolder, "node_modules", "playwright", "cli.js");
+    const installedChromium = runCommand(process.execPath, [
+      cliPath,
+      "install",
+      "chromium",
+    ]);
+    if (!installedChromium) {
+      return false;
+    }
+    try {
+      renameSync(stagingFolder, sharedFolder);
+    } catch {
+      // Another run renamed its copy into place first; it is used, and this copy is deleted below.
+    }
+    return existsSync(sharedFolder);
+  } finally {
+    rmSync(stagingFolder, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Finds Playwright, and installs it into the shared folder first when no project has it and the
+ * shared folder does not exist yet. A shared folder that exists is never installed again: when it
+ * holds no Playwright, the refusal names it so the person can delete it.
+ *
+ * @param {string} workingDirectory
+ * @param {string} sharedFolder
+ * @param {(command: string, commandArguments: string[]) => boolean} runCommand
+ * @returns {{ playwright: any, cliPath: string }}
+ */
+function findOrInstallPlaywright(workingDirectory, sharedFolder, runCommand) {
+  const found = loadPlaywright(workingDirectory, sharedFolder);
+  if (found !== null) {
+    return found;
+  }
+  if (!existsSync(sharedFolder)) {
+    installSharedPlaywright(sharedFolder, runCommand);
+    const installed = loadPlaywright(workingDirectory, sharedFolder);
+    if (installed !== null) {
+      return installed;
+    }
+  }
+  throw new ToolMissingRefusal(playwrightMissingMessage(sharedFolder));
+}
+
+/**
+ * Starts headless Chromium. When Playwright reports that its Chromium is missing, it installs
+ * Chromium with that Playwright's own command-line script and tries once more. Chromium goes into
+ * Playwright's cache folder in the user's home folder, never into the project.
+ *
+ * @param {{ playwright: any, cliPath: string }} found
+ * @param {(command: string, commandArguments: string[]) => boolean} runCommand
+ */
+async function launchChromium(found, runCommand) {
+  try {
+    return await found.playwright.chromium.launch({ headless: true });
+  } catch (error) {
+    const firstLine = String(error).split("\n")[0];
+    const chromiumMissing = /Executable doesn't exist/i.test(String(error));
+    if (
+      chromiumMissing &&
+      existsSync(found.cliPath) &&
+      runCommand(process.execPath, [found.cliPath, "install", "chromium"])
+    ) {
+      try {
+        return await found.playwright.chromium.launch({ headless: true });
+      } catch {
+        // Still does not start; refuse below with the first error.
+      }
+    }
+    throw new ToolMissingRefusal(
+      `Chromium did not start (${firstLine}); run \`npx playwright install chromium\`, or critique the image alone.`,
+    );
+  }
 }
 
 /**
@@ -2697,6 +2887,7 @@ async function measureViewport(
  * @param {string} workingDirectory
  * @param {{ name: string, width: number, height: number }[]} viewportList the viewports to render, in order: any of VIEWPORTS, any from widthViewports, or both; VIEWPORTS when left out
  * @param {boolean} dark true for --dark: also look for a dark mode and measure it (FR-85)
+ * @param {(command: string, commandArguments: string[]) => boolean} runCommand runs one install command; tests pass a stub
  */
 export async function measurePage(
   pageArgument,
@@ -2704,21 +2895,15 @@ export async function measurePage(
   workingDirectory,
   viewportList = VIEWPORTS,
   dark = false,
+  runCommand = runInstallCommand,
 ) {
   const pageUrl = toPageUrl(pageArgument);
-  const playwright = loadPlaywright(workingDirectory);
-  if (playwright === null) {
-    throw new ToolMissingRefusal(PLAYWRIGHT_MISSING);
-  }
-  let browser;
-  try {
-    browser = await playwright.chromium.launch({ headless: true });
-  } catch (error) {
-    const firstLine = String(error).split("\n")[0];
-    throw new ToolMissingRefusal(
-      `Chromium did not start (${firstLine}); run \`npx playwright install chromium\`, or critique the image alone.`,
-    );
-  }
+  const found = findOrInstallPlaywright(
+    workingDirectory,
+    sharedPlaywrightFolder(),
+    runCommand,
+  );
+  const browser = await launchChromium(found, runCommand);
   const lines = [];
   const texts = {};
   const viewports = [];
@@ -2914,13 +3099,18 @@ export function readCommandLine(commandArguments) {
 /**
  * Runs the command and returns the lines to print and the exit code. An --out folder that already
  * holds facts.json gives one "refused:" line and exit code 2, before anything is written. A refusal of the page or any other error
- * becomes one "cannot measure:" line and exit code 3, or exit code 4 when Playwright or Chromium is missing. It writes nothing to the terminal itself.
+ * becomes one "cannot measure:" line and exit code 3, or exit code 4 when Playwright or Chromium is missing and installing them failed. It writes nothing to the terminal itself.
  *
  * @param {string[]} commandArguments the arguments after the script path
  * @param {string} workingDirectory
+ * @param {(command: string, commandArguments: string[]) => boolean} runCommand runs one install command; tests pass a stub
  * @returns {Promise<{ exitCode: number, lines: string[] }>}
  */
-export async function runMeasure(commandArguments, workingDirectory) {
+export async function runMeasure(
+  commandArguments,
+  workingDirectory,
+  runCommand = runInstallCommand,
+) {
   const commandLine = readCommandLine(commandArguments);
   if (commandLine === null) {
     return { exitCode: EXIT_USAGE, lines: [USAGE] };
@@ -2952,6 +3142,7 @@ export async function runMeasure(commandArguments, workingDirectory) {
       workingDirectory,
       viewportList,
       dark,
+      runCommand,
     );
     return { exitCode: 0, lines };
   } catch (error) {
