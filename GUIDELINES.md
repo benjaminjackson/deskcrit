@@ -190,6 +190,12 @@ The question in each **Judged by** line follows two rules. Yes always means the 
 - **Judged by:** not encoded.
 - **Not encoded (NG-10):** it reads the words to judge where a line breaks, which is the content.
 
+### Even lines in a multi-line heading
+- **Rule:** A heading of two or more lines breaks into lines of about the same length. It does not run a long line over one or two words, and it does not leave one word alone on its last line.
+- **Source:** Common sense. Reason: a heading is read at a glance as one phrase, so a word or two left alone under a long line pulls the eye to the stray word and looks like an accident of the box width, not a choice.
+- **Source check (FR-45):** not confirmed. On 2026-12-06 the rule was not found in Bringhurst, *The Elements of Typographic Style*, sections 4.1.4 to 4.2.2, and earlier checks found no rule on breaks in headings in Bringhurst or Hochuli (see "Line breaks in headings and short text"). The text of Lupton, *Thinking with Type*, and Hochuli, *Detail in Typography*, could not be opened online. Ilene Strizver and Alex White state it, and neither is on the reading list.
+- **Judged by:** not encoded.
+
 
 ---
 
