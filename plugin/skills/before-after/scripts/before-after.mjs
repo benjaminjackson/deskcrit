@@ -106,6 +106,7 @@ const STOP_RULE_WORDS = {
     "The loop stopped because two rounds in a row closed nothing.",
   stopped_on_error:
     "The loop stopped early because a script or a critic could not run.",
+  stopped_by_person: "The loop stopped because the person asked it to stop.",
 };
 
 /** An error whose message says why the script cannot make the page; the script prints it as one line. */
@@ -338,7 +339,7 @@ export function checkOutcome(outcome) {
         )
         .join(", ");
       refuse(
-        `stop_rule is no_finding_left, but these findings are open or worse: ${names}; write stop_rule nothing_closed_two_rounds or stopped_on_error, or mark each one skipped with its skip_reason`,
+        `stop_rule is no_finding_left, but these findings are open or worse: ${names}; write stop_rule nothing_closed_two_rounds, stopped_on_error, or stopped_by_person, or mark each one skipped with its skip_reason`,
       );
     }
   }

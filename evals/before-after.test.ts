@@ -181,6 +181,26 @@ describe("the fixture outcomes", () => {
     expect(readPageData(out).subtitle).toContain("could not run");
   });
 
+  it("accepts a stop the person asked for, with a finding still open", () => {
+    const loop = copyFixture("single-page");
+    const outcome = JSON.parse(
+      readFileSync(join(loop, "outcome.json"), "utf8"),
+    );
+    outcome.stop_rule = "stopped_by_person";
+    expect(
+      outcome.findings.some(
+        (finding: { status: string }) => finding.status === "open",
+      ),
+    ).toBe(true);
+    expect(validateOutcome(outcome)).toBe(true);
+    writeFileSync(join(loop, "outcome.json"), JSON.stringify(outcome));
+    const out = join(newFolder(), "out");
+    expect(runScript(["--loop", loop, "--out", out]).status).toBe(0);
+    expect(readPageData(out).subtitle).toContain(
+      "The loop stopped because the person asked it to stop.",
+    );
+  });
+
   it("accepts no_finding_left when the findings left are skipped or settled", () => {
     const loop = copyFixture("single-page");
     const outcome = JSON.parse(
