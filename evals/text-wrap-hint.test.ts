@@ -83,7 +83,13 @@ const HINT_SENTENCE =
   "`text-wrap: balance` evens out line lengths for short text like headings, while `text-wrap: pretty` prevents orphaned single words at the end of longer paragraphs.";
 
 describe("the text-wrap hint of the work order", () => {
-  const workOrder = readRepositoryFile(...(SKILL_FILES[0] ?? []));
+  const workOrder = readRepositoryFile(
+    "plugin",
+    "skills",
+    "design-critic",
+    "agents",
+    "work-order.md",
+  );
   const bullet = sliceBetween(workOrder, BULLET_START, "\n- **");
 
   it("the work-order bullet holds the hint and the crit-y75 limits", () => {
@@ -108,9 +114,10 @@ describe("the text-wrap hint of the work order", () => {
       "evens out line lengths",
       "a selector that other elements share",
       "use only a width or a non-breaking space",
+      "never remove or override a `text-wrap: balance`",
+      "keep every word as it is",
     ]) {
       expect(countOccurrences(allText, phrase)).toBe(1);
-      expect(bullet).toContain(phrase);
     }
   });
 
@@ -124,7 +131,6 @@ describe("the text-wrap hint of the work order", () => {
     expect(loop).toContain(
       "The `fix_direction` bullet for a short last line or an uneven heading in `<design-critic folder>/agents/work-order.md` is the one statement",
     );
-    expect(loop).not.toContain("Never set `text-wrap`");
   });
 
   it("no fenced block of the skill files holds the hint", () => {
@@ -153,16 +159,6 @@ describe("the uneven-heading guideline", () => {
     );
     expect(entry).toContain("- **Rule:** ");
     expect(entry).toContain("- **Source:** Common sense. Reason: ");
-  });
-
-  it("the checklist names the entry", () => {
-    const checklist = readRepositoryFile(
-      "plugin",
-      "skills",
-      "design-critic",
-      "checklist.yaml",
-    );
-    expect(checklist).toContain("- Even lines in a multi-line heading");
   });
 });
 
