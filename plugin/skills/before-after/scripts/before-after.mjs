@@ -62,6 +62,20 @@ export const EXIT_TOO_LARGE = 3;
 /** The text in template.html that the data replaces. */
 const DATA_PLACEHOLDER = "__BEFORE_AFTER_DATA__";
 
+/**
+ * The <title> element of template.html, which the script replaces with the page title. Reason: the
+ * Artifact tool names a published page by its <title> element, not by what a script sets later.
+ */
+const TEMPLATE_TITLE_ELEMENT = "<title>Before and After</title>";
+
+/** Escapes the three characters that can change the meaning of text inside an HTML element. */
+function escapeHtmlText(text) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
 /** The template file, one folder above this script. */
 const TEMPLATE_PATH = join(
   dirname(fileURLToPath(import.meta.url)),
@@ -772,7 +786,11 @@ function buildPage(plan, title, templateText) {
   // "<" is written as <, so no text in the data can close the <script> element early.
   const json = JSON.stringify(data).replace(/</g, "\\u003c");
   // split and join swap the placeholder as plain text; String.replace would read "$" in the data as a pattern.
-  const html = templateText.split(DATA_PLACEHOLDER).join(json);
+  const html = templateText
+    .split(DATA_PLACEHOLDER)
+    .join(json)
+    .split(TEMPLATE_TITLE_ELEMENT)
+    .join(`<title>${escapeHtmlText(data.title)}</title>`);
 
   return { html, copies, sizeProblem: findSizeProblem(html, copies) };
 }
