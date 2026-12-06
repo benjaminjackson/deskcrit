@@ -62,6 +62,7 @@ Setting and reading text, outside charts and controls.
 - [ ] **Is the right edge of ragged text gently uneven, with no staircase, wedge, or regular long-short pattern?** → `references/typography.md` "Rag quality in ragged-right text"
 - [ ] **Do paragraphs and columns break cleanly, with no lone short word on a last line and no heading at the foot of a column?** → `references/typography.md` "Widows, orphans, and runts"
 - [ ] **Do headings and captions break at phrase boundaries, never between a number and its unit or inside a name?** → `references/typography.md` "Line breaks in headings and short text"
+- [ ] **Does each heading of two or more lines keep its lines about the same length, with no word or two alone on the last line?** → `references/typography.md` "Even lines in a multi-line heading"
 - [ ] **Are paragraphs marked by an indent or by space, never both, with the first paragraph after a heading flush left?** → `references/typography.md` "Paragraph marks: indent or space, not both"
 - [ ] **Does the left edge of each text block stay crisp, with wrapped list lines under the first word and opening quotation marks hung outside?** → `references/typography.md` "Hanging bullets and punctuation"
 - [ ] **Is long text broken up by headings, short paragraphs, or lists?** → `references/basics.md` "Text is broken into chunks"
